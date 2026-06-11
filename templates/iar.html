@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+{% block title %}Generate IAR — Manifest{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Generate IAR</div>
+    <div class="page-sub">Inspection and Acceptance Report</div>
+  </div>
+  <span class="badge badge-blue">Manager</span>
+</div>
+
+<form method="POST" action="/iar/generate" id="iar-form">
+
+<div class="grid-2" style="align-items:start;">
+
+  <!-- Left: Header fields -->
+  <div class="card" style="margin-bottom:0;">
+    <div class="card-header"><div class="card-title">Header Details</div></div>
+
+    <div class="form-group">
+      <label>Supplier</label>
+      <input type="text" name="supplier" placeholder=" " required
+             style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()">
+    </div>
+    <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+      <div class="form-group" style="margin-bottom:0;">
+        <label>IAR No.</label>
+        <input type="text" name="iar_no">
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label>IAR Date</label>
+        <input type="date" name="iar_date" value="{{ '' }}">
+      </div>
+    </div>
+    <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px;">
+      <div class="form-group" style="margin-bottom:0;">
+        <label>PO No.</label>
+        <input type="text" name="po_no">
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label>PO Date</label>
+        <input type="date" name="po_date">
+      </div>
+    </div>
+    <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px;">
+      <div class="form-group" style="margin-bottom:0;">
+        <label>Invoice No.</label>
+        <input type="text" name="invoice_no">
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label>Invoice Date</label>
+        <input type="date" name="invoice_date">
+      </div>
+    </div>
+    <div class="form-group" style="margin-top:12px;">
+      <label>Requisition Office/Dept</label>
+      <input type="text" name="req_office">
+    </div>
+    <div class="form-group" style="margin-top:12px;">
+      <label>Responsibility Center Code</label>
+      <input type="text" name="resp_code" placeholder="Optional">
+    </div>
+    <div class="form-group">
+      <label>Description / PR Note <span style="font-size:11px; color:var(--muted);"></span></label>
+      <input type="text" name="description">
+    </div>
+        <div class="form-group">
+      <label>Reference Note <span style="font-size:11px; color:var(--muted);"></span></label>
+        <input type="text" name="ref_note">
+      </div>
+  </div>
+
+  <!-- Right: Signatories + acceptance -->
+  <div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header"><div class="card-title">Inspection &amp; Acceptance</div></div>
+      <div class="form-row" style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Date Inspected</label>
+          <input type="text" name="date_inspected">
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Date Received</label>
+          <input type="text" name="date_received">
+        </div>
+      </div>
+      <div class="form-group" style="margin-top:12px;">
+        <label>Acceptance Type</label>
+        <select name="acceptance_type">
+          <option value="complete">Complete ✓</option>
+          <option value="partial">Partial</option>
+        </select>
+      </div>
+      <div class="form-group" id="partial-qty-group" style="display:none;">
+        <label>Partial Quantity Specification</label>
+        <input type="text" name="partial_qty" placeholder="Specify quantity">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title">Signatories</div></div>
+      <div class="form-group">
+        <label>Inspector Name</label>
+        <input type="text" name="inspector_name" value="MELODY S. CAMELLO">
+      </div>
+      <div class="form-group">
+        <label>Inspector Title</label>
+        <input type="text" name="inspector_title" value="Accounts Analyst/Property Inspector">
+      </div>
+      <div class="form-group">
+        <label>Custodian Name</label>
+        <input type="text" name="custodian_name" value="KIM LESLEY A. PRESTIN">
+      </div>
+      <div class="form-group">
+        <label>Custodian Title</label>
+        <input type="text" name="custodian_title" value="Supply Officer II/Property Custodian">
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Items table -->
+<div class="card" style="margin-top:20px;">
+  <div class="card-header">
+    <div class="card-title">Items</div>
+    <div class="flex gap-2">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="addIARRow()">+ Add Row</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="openPickModal()">Pick from Inventory</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table id="iar-items-table">
+      <thead>
+        <tr><th>#</th><th>Item Name</th><th>Unit</th><th>Quantity</th><th></th></tr>
+      </thead>
+      <tbody id="iar-rows">
+        <!-- rows added by JS -->
+      </tbody>
+    </table>
+  </div>
+  <div style="padding:12px 0 4px;">
+    <button type="submit" class="btn btn-primary" style="font-size:14px; padding:10px 24px;">
+      📄 Generate IAR PDF
+    </button>
+  </div>
+</div>
+
+</form>
+
+<!-- Pick from inventory modal -->
+<div id="pick-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:1000; align-items:flex-start; justify-content:center; padding-top:60px;">
+  <div style="background:#fff; border-radius:12px; padding:24px; width:100%; max-width:540px; max-height:80vh; overflow-y:auto; box-shadow:0 8px 32px rgba(0,0,0,0.2); position:relative;">
+    <div style="font-size:15px; font-weight:700; color:var(--blue); margin-bottom:12px;">Pick Items from Inventory</div>
+    <input type="text" id="pick-search" placeholder="Search items…"
+           style="width:100%; margin-bottom:12px; padding:7px 10px; font-size:12px; border:1px solid var(--border2); border-radius:6px;"
+           oninput="filterPickItems(this.value)">
+    <table id="pick-table" style="font-size:13px;">
+      <thead><tr><th>Name</th><th>Unit</th><th>In Stock</th><th>Add</th></tr></thead>
+      <tbody>
+        {% for item in all_items %}
+        <tr class="pick-row" data-name="{{ item['name'] }}" data-unit="{{ item['unit'] if item['unit'] else '' }}">
+          <td style="font-weight:500;">{{ item['name'] }}</td>
+          <td class="text-muted">{{ item['unit'] if item['unit'] else '—' }}</td>
+          <td class="text-mono">{{ item['quantity'] }}</td>
+          <td>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <input type="number" id="pick-qty-{{ loop.index }}" value="1" min="1"
+                     style="width:55px; padding:4px; font-size:12px; border:1px solid var(--border2); border-radius:4px;">
+              <button type="button" class="btn btn-primary btn-sm"
+                      onclick="pickItem('{{ item['name'] | e }}', '{{ item['unit'] | e }}', {{ loop.index }})">Add</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <button type="button" class="btn btn-ghost" style="margin-top:14px;" onclick="closePickModal()">Done</button>
+    <button onclick="closePickModal()" style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);">×</button>
+  </div>
+</div>
+
+{% block scripts %}
+<script>
+let rowCount = 0;
+
+// Explicit singular → plural and plural → singular maps
+const PLURAL_MAP = {
+  'pc':'pcs','piece':'pieces','gallon':'gallons','liter':'liters',
+  'metre':'metres','meter':'meters','box':'boxes','ream':'reams',
+  'roll':'rolls','pack':'packs','set':'sets','unit':'units',
+  'sack':'sacks','bottle':'bottles','bot':'bots','bag':'bags',
+  'sheet':'sheets','tube':'tubes','can':'cans','jar':'jars',
+  'pair':'pairs','pad':'pads','tray':'trays','cup':'cups',
+  'bundle':'bundles','kit':'kits','block':'blocks','bar':'bars'
+};
+const SINGULAR_MAP = Object.fromEntries(
+  Object.entries(PLURAL_MAP).map(([s,p]) => [p, s])
+);
+// Units that stay the same regardless of quantity
+const INVARIANT = new Set(['kg','g','mg','lbs','oz','ml','l','m','cm','mm',
+                           'ft','in','dozen','gross','lot']);
+
+function pluralize(base, qty) {
+  if (!base) return base;
+  const n     = parseInt(qty) || 1;
+  const lower = base.trim().toLowerCase();
+
+  // Invariant — never changes
+  if (INVARIANT.has(lower)) return base;
+
+  // Get singular root regardless of what was stored
+  const singular  = SINGULAR_MAP[lower] ||
+    (lower.endsWith('s') && !INVARIANT.has(lower) ? base.slice(0,-1) : base);
+  const singLower = singular.toLowerCase();
+
+  if (n === 1) return singular;
+  return PLURAL_MAP[singLower] || singular + 's';
+}
+
+function updateUnit(qtyInput, unitInput) {
+  // Always use the stored base unit (singular root from inventory)
+  const base = unitInput.dataset.baseUnit;
+  if (!base) return;
+  unitInput.value = pluralize(base, qtyInput.value);
+}
+
+function setBaseUnit(unitInput, rawUnit) {
+  // Store the singular form as base unit
+  if (!rawUnit) return;
+  const lower = rawUnit.trim().toLowerCase();
+  const singular = SINGULAR_MAP[lower] ||
+    (lower.endsWith('s') && !INVARIANT.has(lower) ? rawUnit.slice(0,-1) : rawUnit);
+  unitInput.dataset.baseUnit = singular;
+}
+
+function sortIARRows() {
+  const tbody = document.getElementById('iar-rows');
+  const rows = Array.from(tbody.querySelectorAll('tr'));
+  rows.sort((a, b) => {
+    const aName = a.querySelector('input[name="item_name[]"]')?.value.trim().toUpperCase() || '';
+    const bName = b.querySelector('input[name="item_name[]"]')?.value.trim().toUpperCase() || '';
+    if (!aName) return 1;   // blank rows go to bottom
+    if (!bName) return -1;
+    return aName.localeCompare(bName);
+  });
+  rows.forEach((tr, i) => {
+    tbody.appendChild(tr);
+    tr.querySelector('td:first-child').textContent = i + 1;
+  });
+  rowCount = rows.length;
+}
+
+function addIARRow(name='', unit='', qty='') {
+  // If a named item is being added and it already exists, just merge quantity
+  if (name) {
+    const existing = findExistingRow(name);
+    if (existing) {
+      const qtyInput  = existing.querySelector('input[name="item_qty[]"]');
+      const unitInput = existing.querySelector('input[name="item_unit[]"]');
+      qtyInput.value = parseInt(qtyInput.value || 1) + (parseInt(qty) || 1);
+      updateUnit(qtyInput, unitInput);
+      return;
+    }
+  }
+  rowCount++;
+  const tbody = document.getElementById('iar-rows');
+  const tr = document.createElement('tr');
+  tr.id = 'iar-row-' + rowCount;
+  const displayQty = qty || 1;
+  tr.innerHTML = `
+    <td class="text-muted text-mono" style="font-size:11px;">${rowCount}</td>
+    <td><input type="text" name="item_name[]" value="${name}" placeholder="Item name"
+               required style="width:100%; min-width:160px;"
+               oninput="this.value=this.value.toUpperCase()"></td>
+    <td><input type="text" name="item_unit[]" value="${unit}" placeholder="pcs"
+               style="width:70px;"></td>
+    <td><input type="number" name="item_qty[]" value="${displayQty}" min="1"
+               required style="width:70px;"></td>
+    <td><button type="button" class="btn btn-danger btn-sm"
+                onclick="removeIARRow(this)">✕</button></td>`;
+  tbody.appendChild(tr);
+  sortIARRows();
+
+  const qtyInput  = tr.querySelector('input[name="item_qty[]"]');
+  const unitInput = tr.querySelector('input[name="item_unit[]"]');
+
+  // Set the singular base unit and then pluralize for current qty
+  if (unit) {
+    setBaseUnit(unitInput, unit);
+    updateUnit(qtyInput, unitInput);
+  }
+
+  // Live update as qty changes
+  qtyInput.addEventListener('input', () => updateUnit(qtyInput, unitInput));
+
+  // If user manually types a unit, reset the base
+  unitInput.addEventListener('change', () => {
+    setBaseUnit(unitInput, unitInput.value);
+    updateUnit(qtyInput, unitInput);
+  });
+}
+
+function removeIARRow(btn) {
+  btn.closest('tr').remove();
+  // Renumber all rows sequentially and sync rowCount
+  document.querySelectorAll('#iar-rows tr').forEach((tr, i) => {
+    tr.querySelector('td:first-child').textContent = i + 1;
+  });
+  rowCount = document.querySelectorAll('#iar-rows tr').length;
+}
+
+// Start with one empty row
+document.addEventListener('DOMContentLoaded', () => addIARRow());
+
+// Partial qty toggle
+document.querySelector('[name="acceptance_type"]').addEventListener('change', function() {
+  document.getElementById('partial-qty-group').style.display =
+    this.value === 'partial' ? 'block' : 'none';
+});
+
+// Pick modal
+function openPickModal() {
+  document.getElementById('pick-modal').style.display = 'flex';
+}
+function closePickModal() {
+  document.getElementById('pick-modal').style.display = 'none';
+}
+function filterPickItems(q) {
+  q = q.toLowerCase();
+  document.querySelectorAll('.pick-row').forEach(row => {
+    row.style.display = row.dataset.name.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+function findExistingRow(name) {
+  const rows = document.querySelectorAll('#iar-rows tr');
+  for (const row of rows) {
+    const nameInput = row.querySelector('input[name="item_name[]"]');
+    if (nameInput && nameInput.value.trim().toUpperCase() === name.trim().toUpperCase()) {
+      return row;
+    }
+  }
+  return null;
+}
+
+function pickItem(name, unit, idx) {
+  const qty = parseInt(document.getElementById('pick-qty-' + idx).value) || 1;
+
+  // Check if item already exists — if so, just add to its quantity
+  const existing = findExistingRow(name);
+  if (existing) {
+    const qtyInput  = existing.querySelector('input[name="item_qty[]"]');
+    const unitInput = existing.querySelector('input[name="item_unit[]"]');
+    qtyInput.value = parseInt(qtyInput.value || 1) + qty;
+    updateUnit(qtyInput, unitInput);
+    return;
+  }
+
+  // If first row is blank — fill it instead of adding new
+  const rows = document.querySelectorAll('#iar-rows tr');
+  if (rows.length === 1) {
+    const firstNameInput = rows[0].querySelector('input[name="item_name[]"]');
+    if (firstNameInput && firstNameInput.value.trim() === '') {
+      firstNameInput.value = name.toUpperCase();
+      const unitInput = rows[0].querySelector('input[name="item_unit[]"]');
+      const qtyInput  = rows[0].querySelector('input[name="item_qty[]"]');
+      if (unitInput && unit) {
+        setBaseUnit(unitInput, unit);
+        qtyInput.value = qty;
+        updateUnit(qtyInput, unitInput);
+        if (!qtyInput.dataset.listenerAttached) {
+          qtyInput.dataset.listenerAttached = '1';
+          qtyInput.addEventListener('input', () => updateUnit(qtyInput, unitInput));
+          unitInput.addEventListener('change', () => { setBaseUnit(unitInput, unitInput.value); updateUnit(qtyInput, unitInput); });
+        }
+      } else if (qtyInput) {
+        qtyInput.value = qty;
+      }
+      return;
+    }
+  }
+  addIARRow(name, unit, qty);
+}
+document.getElementById('pick-modal').addEventListener('click', function(e) {
+  if (e.target === this) closePickModal();
+});
+</script>
+{% endblock %}
+{% endblock %}

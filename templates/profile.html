@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}My Profile — Manifest{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">My Profile</div>
+    <div class="page-sub">Manage your account details and security</div>
+  </div>
+  <span class="badge {% if current_user.role == 'manager' %}badge-blue{% else %}badge-muted{% endif %}">
+    {{ current_user.role | capitalize }}
+  </span>
+</div>
+
+<div class="grid-2" style="align-items:start;">
+
+  <!-- Left column -->
+  <div>
+
+    <!-- Avatar + info card -->
+    <div class="card" style="text-align:center; padding:32px 24px;">
+      {% if current_user.avatar_pic %}
+        <img id="avatar-preview" src="/profile/avatar/{{ current_user.id }}"
+          style="width:80px; height:80px; border-radius:50%; object-fit:cover; margin:0 auto 16px; display:block;">
+      {% else %}
+        <div id="avatar-preview" style="
+          width:80px; height:80px; border-radius:50%;
+          background:{{ current_user.avatar_color }};
+          display:flex; align-items:center; justify-content:center;
+          font-size:32px; font-weight:700; color:#fff;
+          margin:0 auto 16px;">
+          {{ current_user.username[0].upper() }}
+        </div>
+      {% endif %}
+      <div style="font-size:18px; font-weight:700; color:var(--text);">
+        {{ current_user.full_name if current_user.full_name else current_user.username }}
+      </div>
+      <div style="font-size:13px; color:var(--muted); margin-top:2px;">@{{ current_user.username }}</div>
+      {% if current_user.email %}
+      <div style="font-size:12px; color:var(--muted); margin-top:4px;">{{ current_user.email }}</div>
+      {% endif %}
+      <span class="badge {% if current_user.role == 'manager' %}badge-blue{% else %}badge-muted{% endif %}" style="margin-top:10px;">
+        {{ current_user.role | capitalize }}
+      </span>
+    </div>
+
+    <!-- Edit Profile -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Edit Profile</div>
+      </div>
+      <form method="POST" action="/profile/update" enctype="multipart/form-data">
+        <div class="form-group">
+          <label for="full_name">Full Name</label>
+          <input type="text" name="full_name" id="full_name"
+                 value="{{ current_user.full_name }}" placeholder="Your full name">
+        </div>
+        <div class="form-group">
+          <label for="email">Email <span style="color:var(--muted); font-size:11px; font-weight:400;">(used for password reset)</span></label>
+          <input type="email" name="email" id="email"
+                 value="{{ current_user.email }}" placeholder="you@example.com">
+        </div>
+
+        <!-- Profile Picture Upload -->
+        <div class="form-group">
+          <label>Profile Picture</label>
+          <div style="display:flex; align-items:center; gap:12px; margin-top:4px;">
+            <label for="avatar_upload" style="
+              cursor:pointer; display:inline-flex; align-items:center; gap:6px;
+              padding:7px 14px; border:1px solid var(--border); border-radius:6px;
+              font-size:13px; color:var(--text); background:var(--surface2);
+              transition: border-color 0.15s;">
+              📷 Choose Photo
+              <input type="file" name="avatar_upload" id="avatar_upload"
+                     accept="image/*" style="display:none;" onchange="previewAvatar(this)">
+            </label>
+            <span id="avatar-filename" style="font-size:12px; color:var(--muted);">No file chosen</span>
+          </div>
+          <div style="font-size:11px; color:var(--muted); margin-top:5px;">JPG, PNG, GIF · max 2MB. Leave empty to keep current.</div>
+          {% if current_user.avatar_pic %}
+          <div style="margin-top:8px;">
+            <a href="/profile/remove_avatar" onclick="return confirm('Remove your profile picture?')"
+               style="font-size:12px; color:var(--red); text-decoration:none;">✕ Remove photo</a>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="form-group">
+          <label>Avatar Color <span style="font-size:11px; color:var(--muted); font-weight:400;">(used when no photo)</span></label>
+          <div class="flex items-center gap-2" style="flex-wrap:wrap; margin-top:4px;">
+            {% set colors = ['#c0161c','#1a4fa0','#15803d','#d97706','#7c3aed','#0891b2','#be185d','#374151'] %}
+            {% for color in colors %}
+            <label style="cursor:pointer;">
+              <input type="radio" name="avatar_color" value="{{ color }}"
+                     {% if current_user.avatar_color == color %}checked{% endif %}
+                     style="display:none;">
+              <div style="
+                width:28px; height:28px; border-radius:50%; background:{{ color }};
+                border: 3px solid {% if current_user.avatar_color == color %}#1a2332{% else %}transparent{% endif %};
+                transition: border 0.15s;"
+                onclick="this.parentElement.querySelector('input').checked=true;
+                         document.querySelectorAll('.color-dot').forEach(d=>d.style.borderColor='transparent');
+                         this.style.borderColor='#1a2332';"
+                class="color-dot">
+              </div>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Profile</button>
+      </form>
+    </div>
+
+  </div>
+
+  <!-- Right column -->
+  <div>
+
+    <!-- Change Username -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Change Username</div>
+      </div>
+      <p style="font-size:12px; color:var(--muted); margin-bottom:14px;">
+        You'll be logged out after changing your username.
+      </p>
+      <form method="POST" action="/profile/change_username">
+        <div class="form-group">
+          <label for="new_username">New Username</label>
+          <input type="text" name="new_username" id="new_username"
+                 placeholder="Choose a new username" minlength="3" required>
+        </div>
+        <div class="form-group">
+          <label for="confirm_pw_username">Confirm with Password</label>
+          <input type="password" name="password" id="confirm_pw_username"
+                 placeholder="Enter your current password" required>
+        </div>
+        <button type="submit" class="btn btn-ghost"
+                onclick="return confirm('Change username? You will be logged out.')">
+          Change Username
+        </button>
+      </form>
+    </div>
+
+    <!-- Change Password -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Change Password</div>
+      </div>
+      <form method="POST" action="/profile/change_password">
+        <div class="form-group">
+          <label for="current_password">Current Password</label>
+          <input type="password" name="current_password" id="current_password"
+                 placeholder="Enter current password" required>
+        </div>
+        <div class="form-group">
+          <label for="new_password">New Password</label>
+          <input type="password" name="new_password" id="new_password"
+                 placeholder="At least 6 characters" minlength="6" required>
+        </div>
+        <div class="form-group">
+          <label for="confirm_password">Confirm New Password</label>
+          <input type="password" name="confirm_password" id="confirm_password"
+                 placeholder="Repeat new password" required>
+        </div>
+        <button type="submit" class="btn btn-primary">Change Password</button>
+      </form>
+    </div>
+
+  </div>
+</div>
+
+{% block scripts %}
+<script>
+function previewAvatar(input) {
+  if (!input.files || !input.files[0]) return;
+  const file = input.files[0];
+  document.getElementById('avatar-filename').textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const preview = document.getElementById('avatar-preview');
+    // Replace whatever is there with an img showing the preview
+    if (preview.tagName === 'IMG') {
+      preview.src = e.target.result;
+    } else {
+      const img = document.createElement('img');
+      img.id = 'avatar-preview';
+      img.src = e.target.result;
+      img.style.cssText = 'width:80px;height:80px;border-radius:50%;object-fit:cover;margin:0 auto 16px;display:block;';
+      preview.replaceWith(img);
+    }
+  };
+  reader.readAsDataURL(file);
+}
+</script>
+{% endblock %}
+{% endblock %}

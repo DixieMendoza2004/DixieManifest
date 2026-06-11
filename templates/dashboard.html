@@ -1,0 +1,417 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Manifest{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Dashboard</div>
+    <div class="page-sub">Inventory overview and request management</div>
+  </div>
+  <span class="badge {% if current_user.role == 'manager' %}badge-blue{% else %}badge-muted{% endif %}">
+    {{ current_user.role | capitalize }}
+  </span>
+</div>
+
+<!-- Stats -->
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Total Items</div>
+    <div class="stat-value">{{ items | length }}</div>
+  </div>
+  <div class="stat-card {% if requests | length > 0 %}yellow-top{% endif %}">
+    <div class="stat-label">Pending Requests</div>
+    <div class="stat-value">{{ requests | length }}</div>
+  </div>
+  <div class="stat-card green-top">
+    <div class="stat-label">Total Units</div>
+    <div class="stat-value">{{ items | sum(attribute='quantity') }}</div>
+  </div>
+  <div class="stat-card {% if low_stock_count > 0 %}red-top{% endif %}">
+    <div class="stat-label">Low / Out of Stock</div>
+    <div class="stat-value">{{ low_stock_count }}</div>
+  </div>
+</div>
+
+<!-- Inventory table -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">Current Inventory</div>
+    <div class="flex items-center gap-2">
+      <input type="text" id="inv-search" placeholder="Search…"
+             style="width:180px; padding:6px 10px; font-size:12px;"
+             oninput="searchInventory(this.value)">
+      {% if current_user.role == 'manager' %}
+      <a href="{{ url_for('admin') }}" class="btn btn-ghost btn-sm">Manage →</a>
+      {% endif %}
+    </div>
+  </div>
+    {% if items %}
+    <!-- Scrollable wrapper -->
+    <div id="inv-scroll-wrap" style="max-height:320px; overflow-y:auto; transition: max-height 0.3s ease; border-radius:6px;">
+      <table id="inv-table" style="width:100%;">
+        <thead style="position:sticky; top:0; z-index:1; background:var(--surface, #fff);">
+          <tr><th>Item Name</th><th>Quantity</th><th>Threshold</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr class="inv-row">
+            <td style="font-weight:500;">{{ item['name'] }}</td>
+            <td class="text-mono">{{ item['quantity'] }}</td>
+            <td class="text-mono text-muted">{{ item['threshold'] if item['threshold'] else '—' }}</td>
+            <td>
+              {% set threshold = item['threshold'] if item['threshold'] else 5 %}
+              {% if item['quantity'] == 0 %}
+                <span class="badge badge-red">Out of Stock</span>
+              {% elif item['quantity'] <= threshold %}
+                <span class="badge badge-yellow">Low Stock</span>
+              {% else %}
+                <span class="badge badge-green">In Stock</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Footer -->
+    <div style="padding:10px 4px 2px; display:flex; align-items:center; justify-content:space-between; border-top:1px solid var(--border, #eee); margin-top:6px;">
+      <span id="inv-count-label" style="font-size:12px; color:var(--muted);">{{ items | length }} items</span>
+      <button id="inv-toggle-btn" type="button" class="btn btn-ghost btn-sm" onclick="toggleInventory()">
+        ↕ See all {{ items | length }} items
+      </button>
+    </div>
+
+    {% else %}
+    <div class="empty-state"><div class="empty-state-icon">📦</div><div>No inventory items yet.</div></div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Multi-item Request Form — users only -->
+{% if current_user.role == 'user' %}
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">Submit Requests</div>
+    <span style="font-size:12px; color:var(--muted);">Add as many items as you need in one go</span>
+  </div>
+  <p style="font-size:13px; color:var(--muted); margin-bottom:16px;">
+    You can request items not in inventory — the manager will review and source them.
+  </p>
+
+  <form method="POST" action="/request_item" id="bulk-request-form">
+    <div id="request-rows">
+      <div class="request-row" style="display:flex; gap:10px; align-items:flex-end; margin-bottom:10px;">
+        <div class="form-group" style="flex:2; margin-bottom:0;">
+          <label style="display:{% if loop is defined and loop.first %}block{% else %}none{% endif %};">Item Name</label>
+          <input type="text" name="item[]" placeholder="Item name" required list="item-suggestions"
+                 style="width:100%;">
+        </div>
+        <div class="form-group" style="width:100px; margin-bottom:0;">
+          <label style="display:none;">Qty</label>
+          <input type="number" name="quantity[]" placeholder="Qty" min="1" value="1" required style="width:100%;">
+        </div>
+        <div class="form-group" style="flex:1; margin-bottom:0;">
+          <label style="display:none;">Notes (optional)</label>
+          <input type="text" name="notes[]" placeholder="Notes (optional)" style="width:100%;">
+        </div>
+        <div style="padding-bottom:1px;">
+          <button type="button" class="btn btn-danger btn-sm remove-row" onclick="removeRow(this)" style="display:none;">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <datalist id="item-suggestions">
+      {% for item in items %}<option value="{{ item['name'] }}">{% endfor %}
+    </datalist>
+
+    <div style="display:flex; gap:10px; margin-top:4px; align-items:center;">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="addRow()">+ Add Row</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="openPickModal()">📦 Pick from Inventory</button>
+      <button type="submit" class="btn btn-primary">Submit All Requests</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+<!-- Pick from Inventory Modal (users) -->
+{% if current_user.role == 'user' %}
+<div id="pick-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:1000; align-items:flex-start; justify-content:center; padding-top:60px;">
+  <div style="background:#fff; border-radius:12px; padding:24px; width:100%; max-width:560px; max-height:80vh; overflow-y:auto; box-shadow:0 8px 32px rgba(0,0,0,0.2); position:relative;">
+    <div style="font-size:15px; font-weight:700; color:var(--blue); margin-bottom:12px;">Pick Items from Inventory</div>
+    <input type="text" id="pick-search" placeholder="Search items…"
+           style="width:100%; margin-bottom:12px; padding:7px 10px; font-size:12px;
+                  border:1px solid var(--border2); border-radius:6px;"
+           oninput="filterPickItems(this.value)">
+    <table style="font-size:13px; width:100%;">
+      <thead><tr><th>Name</th><th>In Stock</th><th>Qty to Request</th><th></th></tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr class="pick-row" data-name="{{ item['name'] }}">
+          <td style="font-weight:500;">{{ item['name'] }}</td>
+          <td class="text-mono">
+            {% if item['quantity'] == 0 %}
+              <span class="badge badge-red">Out</span>
+            {% else %}
+              {{ item['quantity'] }}
+            {% endif %}
+          </td>
+          <td>
+            <input type="number" id="req-pick-qty-{{ loop.index }}" value="1" min="1"
+                   style="width:60px; padding:4px; font-size:12px;
+                          border:1px solid var(--border2); border-radius:4px;">
+          </td>
+          <td>
+            <button type="button" class="btn btn-primary btn-sm"
+                    onclick="pickToRequest('{{ item['name'] | e }}', {{ loop.index }})">Add</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div style="margin-top:14px; display:flex; gap:8px;">
+      <button type="button" class="btn btn-ghost" onclick="closePickModal()">Done</button>
+    </div>
+    <button onclick="closePickModal()" style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);">×</button>
+  </div>
+</div>
+{% endif %}
+
+<!-- Pending requests -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">Pending Requests</div>
+    {% if requests | length > 0 %}
+    <span class="badge badge-yellow">{{ requests | length }} pending</span>
+    {% endif %}
+  </div>
+  <div class="table-wrap">
+    {% if requests %}
+    <table>
+      <thead>
+        <tr>
+          <th>#</th><th>Item</th><th>Qty</th><th>Notes</th><th>Requested By</th><th>Status</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for req in requests %}
+        <tr>
+          <td class="text-muted text-mono" style="font-size:11px;">#{{ req['id'] }}</td>
+          <td style="font-weight:500;">{{ req['item'] }}</td>
+          <td>{{ req['quantity'] }}</td>
+          <td class="text-muted" style="font-size:12px;">{{ req['notes'] if req['notes'] else '—' }}</td>
+          <td>
+            <div class="flex items-center gap-2">
+              <div class="avatar" style="width:24px;height:24px;font-size:10px;background:var(--blue);">
+                {{ req['requester'][0].upper() if req['requester'] else '?' }}
+              </div>
+              {{ req['requester'] if req['requester'] else '—' }}
+            </div>
+          </td>
+          <td><span class="badge badge-yellow">{{ req['status'] }}</span></td>
+          <td>
+            <div class="flex gap-2">
+              {% if current_user.role == 'manager' %}
+                <a href="/approve/{{ req['id'] }}" class="btn btn-sm btn-primary">Approve</a>
+                <a href="/deny/{{ req['id'] }}" class="btn btn-sm btn-danger">Deny</a>
+              {% elif req['requester'] == current_user.username %}
+                <button class="btn btn-sm btn-ghost"
+                        onclick="openEditModal({{ req['id'] }}, '{{ req['item'] | e }}', {{ req['quantity'] }})">Edit</button>
+                <form method="POST" action="/cancel_request/{{ req['id'] }}"
+                      onsubmit="return confirm('Cancel this request?')">
+                  <button type="submit" class="btn btn-sm btn-danger">Cancel</button>
+                </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><div class="empty-state-icon">✅</div><div>No pending requests.</div></div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div id="edit-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:1000; align-items:center; justify-content:center;">
+  <div style="background:#fff; border-radius:12px; padding:28px; width:100%; max-width:420px; box-shadow:0 8px 32px rgba(0,0,0,0.18); position:relative;">
+    <div style="font-size:15px; font-weight:700; color:var(--blue); margin-bottom:4px;">Edit Request</div>
+    <div style="font-size:12px; color:var(--muted); margin-bottom:16px;">Only pending requests can be edited.</div>
+    <form method="POST" id="edit-form" action="">
+      <div class="form-group">
+        <label>Item Name</label>
+        <input type="text" name="item" id="edit-item" required list="item-suggestions">
+      </div>
+      <div class="form-group">
+        <label>Quantity</label>
+        <input type="number" name="quantity" id="edit-qty" min="1" required>
+      </div>
+      <div class="flex gap-2" style="margin-top:8px;">
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+        <button type="button" class="btn btn-ghost" onclick="closeEditModal()">Cancel</button>
+      </div>
+    </form>
+    <button onclick="closeEditModal()" style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);">×</button>
+  </div>
+</div>
+
+{% block scripts %}
+<script>
+// ── Inventory scroll / expand ─────────────────────────────────────────────
+let invExpanded = false;
+
+function toggleInventory() {
+  const wrap = document.getElementById('inv-scroll-wrap');
+  const btn = document.getElementById('inv-toggle-btn');
+  const total = document.querySelectorAll('.inv-row').length;
+  invExpanded = !invExpanded;
+  if (invExpanded) {
+    wrap.style.maxHeight = 'none';
+    wrap.style.overflow = 'visible';
+    btn.textContent = '▲ Collapse';
+  } else {
+    wrap.style.maxHeight = '320px';
+    wrap.style.overflow = 'auto';
+    btn.textContent = '↕ See all ' + total + ' items';
+    wrap.scrollTop = 0;
+    wrap.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function searchInventory(q) {
+  q = q.toLowerCase().trim();
+  const rows = document.querySelectorAll('.inv-row');
+  let visible = 0;
+  rows.forEach(r => {
+    const show = !q || r.textContent.toLowerCase().includes(q);
+    r.style.display = show ? '' : 'none';
+    if (show) visible++;
+  });
+  const total = rows.length;
+  document.getElementById('inv-count-label').textContent =
+    q ? visible + ' of ' + total + ' items' : total + ' items';
+}
+
+// ── Pick from Inventory modal (users) ────────────────────────────────────
+function openPickModal() {
+  document.getElementById('pick-modal').style.display = 'flex';
+}
+function closePickModal() {
+  document.getElementById('pick-modal').style.display = 'none';
+}
+function filterPickItems(q) {
+  q = q.toLowerCase();
+  document.querySelectorAll('.pick-row').forEach(row => {
+    row.style.display = row.dataset.name.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+function pickToRequest(name, idx) {
+  const qty = document.getElementById('req-pick-qty-' + idx).value || 1;
+  const container = document.getElementById('request-rows');
+  const rows = container.querySelectorAll('.request-row');
+
+  // Fill first blank row if it exists
+  if (rows.length === 1) {
+    const firstItem = rows[0].querySelector('input[name="item[]"]');
+    if (firstItem && firstItem.value.trim() === '') {
+      firstItem.value = name;
+      const firstQty = rows[0].querySelector('input[name="quantity[]"]');
+      if (firstQty) firstQty.value = qty;
+      updateRemoveButtons();
+      return;
+    }
+  }
+
+  // Otherwise add a new row
+  const row = document.createElement('div');
+  row.className = 'request-row';
+  row.style.cssText = 'display:flex;gap:10px;align-items:flex-end;margin-bottom:10px;';
+  row.innerHTML = `
+    <div class="form-group" style="flex:2;margin-bottom:0;">
+      <input type="text" name="item[]" value="${name}" required list="item-suggestions" style="width:100%;">
+    </div>
+    <div class="form-group" style="width:100px;margin-bottom:0;">
+      <input type="number" name="quantity[]" value="${qty}" min="1" required style="width:100%;">
+    </div>
+    <div class="form-group" style="flex:1;margin-bottom:0;">
+      <input type="text" name="notes[]" placeholder="Notes (optional)" style="width:100%;">
+    </div>
+    <div style="padding-bottom:1px;">
+      <button type="button" class="btn btn-danger btn-sm remove-row" onclick="removeRow(this)">✕</button>
+    </div>`;
+  container.appendChild(row);
+  updateRemoveButtons();
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const pm = document.getElementById('pick-modal');
+  if (pm) pm.addEventListener('click', e => { if (e.target === pm) closePickModal(); });
+});
+
+// ── Add/Remove request rows ───────────────────────────────────────────────
+function addRow() {
+  const container = document.getElementById('request-rows');
+  const row = document.createElement('div');
+  row.className = 'request-row';
+  row.style.cssText = 'display:flex;gap:10px;align-items:flex-end;margin-bottom:10px;';
+  row.innerHTML = `
+    <div class="form-group" style="flex:2;margin-bottom:0;">
+      <input type="text" name="item[]" placeholder="Item name" required list="item-suggestions" style="width:100%;">
+    </div>
+    <div class="form-group" style="width:100px;margin-bottom:0;">
+      <input type="number" name="quantity[]" placeholder="Qty" min="1" value="1" required style="width:100%;">
+    </div>
+    <div class="form-group" style="flex:1;margin-bottom:0;">
+      <input type="text" name="notes[]" placeholder="Notes (optional)" style="width:100%;">
+    </div>
+    <div style="padding-bottom:1px;">
+      <button type="button" class="btn btn-danger btn-sm" onclick="removeRow(this)">✕</button>
+    </div>`;
+  container.appendChild(row);
+  updateRemoveButtons();
+  row.querySelector('input[name="item[]"]').focus();
+}
+
+function removeRow(btn) {
+  const rows = document.querySelectorAll('.request-row');
+  if (rows.length <= 1) return;
+  btn.closest('.request-row').remove();
+  updateRemoveButtons();
+}
+
+function updateRemoveButtons() {
+  const rows = document.querySelectorAll('.request-row');
+  rows.forEach(row => {
+    const btn = row.querySelector('.remove-row');
+    if (btn) btn.style.display = rows.length > 1 ? 'inline-flex' : 'none';
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const firstRow = document.querySelector('.request-row');
+  if (firstRow) {
+    firstRow.querySelectorAll('label').forEach(l => l.style.display = 'block');
+    const rm = firstRow.querySelector('.remove-row');
+    if (rm) rm.style.display = 'none';
+  }
+});
+
+// ── Edit modal ────────────────────────────────────────────────────────────
+function openEditModal(id, item, qty) {
+  document.getElementById('edit-form').action = '/edit_request/' + id;
+  document.getElementById('edit-item').value = item;
+  document.getElementById('edit-qty').value = qty;
+  document.getElementById('edit-modal').style.display = 'flex';
+  setTimeout(() => document.getElementById('edit-item').focus(), 50);
+}
+function closeEditModal() {
+  document.getElementById('edit-modal').style.display = 'none';
+}
+document.getElementById('edit-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeEditModal();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeEditModal(); });
+</script>
+{% endblock %}
+{% endblock %}

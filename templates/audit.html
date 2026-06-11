@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Audit Logs — Manifest{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Audit Logs</div>
+    <div class="page-sub">All recorded system actions</div>
+  </div>
+  <div class="flex items-center gap-2">
+    <span class="badge badge-muted">{{ logs | length }} entries</span>
+    <form method="POST" action="/audit/clear_all"
+          onsubmit="return confirm('Delete ALL audit logs? This cannot be undone.')">
+      <button type="submit" class="btn btn-danger btn-sm">Clear All</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">Activity Log</div>
+    <input type="text" id="log-search" placeholder="Filter logs…"
+           style="width:220px; padding:6px 10px; font-size:12px;" oninput="filterLogs(this.value)">
+  </div>
+  <div class="table-wrap">
+    {% if logs %}
+    <table id="log-table">
+      <thead>
+        <tr><th>#</th><th>User</th><th>Action</th><th>Timestamp</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr id="log-row-{{ log['id'] }}">
+          <td class="text-muted text-mono" style="font-size:11px;">{{ log['id'] }}</td>
+          <td>
+            <div class="flex items-center gap-2">
+              <div class="avatar" style="width:24px;height:24px;font-size:10px;">{{ log['user'][0].upper() }}</div>
+              <span style="font-weight:500;">{{ log['user'] }}</span>
+            </div>
+          </td>
+          <td>
+            {% if 'Approved' in log['action'] %}
+              <span style="color:var(--green); font-weight:600;">✓</span>
+            {% elif 'Denied' in log['action'] %}
+              <span style="color:var(--red); font-weight:600;">✕</span>
+            {% elif 'Deleted' in log['action'] %}
+              <span style="color:var(--yellow); font-weight:600;">⚠</span>
+            {% else %}
+              <span style="color:var(--blue); font-weight:600;">+</span>
+            {% endif %}
+            {{ log['action'] }}
+          </td>
+          <td class="text-mono text-muted" style="font-size:11px; white-space:nowrap;">{{ log['timestamp'] }}</td>
+          <td>
+              <form method="POST" action="/audit/delete/{{ log['id'] }}"
+                    onsubmit="return confirm('Delete this log entry?')">
+                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+              </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">📋</div>
+      <div>No audit logs yet.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% block scripts %}
+<script>
+function filterLogs(q) {
+  q = q.toLowerCase();
+  document.querySelectorAll('#log-table tbody tr').forEach(row => {
+    row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}
+{% endblock %}

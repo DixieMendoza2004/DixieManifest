@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}My Activity — Manifest{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">My Activity</div>
+    <div class="page-sub">All requests submitted by you</div>
+  </div>
+  <span class="badge badge-muted">{{ my_requests | length }} total</span>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">Request History</div>
+    <input type="text" id="req-search" placeholder="Filter…"
+           style="width:200px; padding:6px 10px; font-size:12px;" oninput="filterRows(this.value)">
+  </div>
+  <div class="table-wrap">
+    {% if my_requests %}
+    <table id="req-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Item</th>
+          <th>Qty</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for req in my_requests %}
+        <tr>
+          <td class="text-muted text-mono" style="font-size:11px;">#{{ req['id'] }}</td>
+          <td style="font-weight:500;">{{ req['item'] }}</td>
+          <td class="text-mono">{{ req['quantity'] }}</td>
+          <td>
+            {% if req['status'] == 'Approved' %}
+              <span class="badge badge-green">Approved</span>
+            {% elif req['status'] == 'Denied' %}
+              <span class="badge badge-red">Denied</span>
+            {% else %}
+              <span class="badge badge-yellow">Pending</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if req['status'] == 'Pending' %}
+            <div class="flex gap-2">
+              <button class="btn btn-sm btn-ghost"
+                onclick="openEditModal({{ req['id'] }}, '{{ req['item'] | e }}', {{ req['quantity'] }})">
+                Edit
+              </button>
+              <form method="POST" action="/cancel_request/{{ req['id'] }}"
+                    onsubmit="return confirm('Cancel this request?')">
+                <button type="submit" class="btn btn-sm btn-danger">Cancel</button>
+              </form>
+            </div>
+            {% else %}
+            <span class="text-muted" style="font-size:12px;">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">📋</div>
+      <div>You haven't submitted any requests yet.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div id="edit-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:1000; align-items:center; justify-content:center;">
+  <div style="background:#fff; border-radius:12px; padding:28px; width:100%; max-width:400px; box-shadow:0 8px 32px rgba(0,0,0,0.18);">
+    <div style="font-size:15px; font-weight:700; color:var(--blue); margin-bottom:16px;">Edit Request</div>
+    <form method="POST" id="edit-form" action="">
+      <div class="form-group">
+        <label>Item Name</label>
+        <input type="text" name="item" id="edit-item" required>
+      </div>
+      <div class="form-group">
+        <label>Quantity</label>
+        <input type="number" name="quantity" id="edit-qty" min="1" required>
+      </div>
+      <div class="flex gap-2" style="margin-top:8px;">
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+        <button type="button" class="btn btn-ghost" onclick="closeEditModal()">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% block scripts %}
+<script>
+function filterRows(q) {
+  q = q.toLowerCase();
+  document.querySelectorAll('#req-table tbody tr').forEach(row => {
+    row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+function openEditModal(id, item, qty) {
+  document.getElementById('edit-form').action = '/edit_request/' + id;
+  document.getElementById('edit-item').value = item;
+  document.getElementById('edit-qty').value = qty;
+  document.getElementById('edit-modal').style.display = 'flex';
+}
+function closeEditModal() {
+  document.getElementById('edit-modal').style.display = 'none';
+}
+document.getElementById('edit-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeEditModal();
+});
+</script>
+{% endblock %}
+{% endblock %}

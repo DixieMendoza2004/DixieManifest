@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% block title %}Admin Panel — Manifest{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Admin Panel</div>
+    <div class="page-sub">Manage inventory items, thresholds, and users</div>
+  </div>
+  <span class="badge badge-blue">Manager</span>
+</div>
+
+<div class="grid-2">
+  <!-- Add single item -->
+  <div class="card" style="margin-bottom:0;">
+    <div class="card-header">
+      <div class="card-title">Add Single Item</div>
+    </div>
+    <form method="POST" action="/admin/add_item">
+      <div class="form-group">
+        <label for="add-name">Item Name</label>
+        <input type="text" name="name" id="add-name" placeholder="e.g. Rice Sack 50kg" required
+               oninput="this.value=this.value.toUpperCase()">
+      </div>
+      <div class="form-row" style="margin-bottom:16px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="add-qty">Initial Quantity</label>
+          <input type="number" name="quantity" id="add-qty" placeholder="0" min="0" required>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="add-threshold">Low Stock Threshold</label>
+          <input type="number" name="threshold" id="add-threshold" placeholder="e.g. 10" min="0">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">Add Item</button>
+    </form>
+  </div>
+
+  <!-- Bulk paste -->
+  <div class="card" style="margin-bottom:0;">
+    <div class="card-header">
+      <div class="card-title">Bulk Add from List</div>
+    </div>
+    <p style="font-size:12px; color:var(--muted); margin-bottom:12px;">
+      Paste a list of items — one per line. Optionally add a quantity after the name separated by a space or comma
+      (e.g. <span class="text-mono" style="font-size:11px;">Rice 100</span> or just <span class="text-mono" style="font-size:11px;">Corn</span>).
+      Existing items are skipped.
+    </p>
+    <form method="POST" action="/admin/bulk_add_items">
+      <div class="form-group">
+        <label for="bulk-items">Item List</label>
+        <textarea name="bulk_items" id="bulk-items" rows="8"
+                  placeholder="Rice 100&#10;Corn&#10;Sugar, 50&#10;Flour&#10;Salt 200&#10;..."
+                  style="width:100%; background:var(--surface2); border:1px solid var(--border2);
+                         border-radius:var(--radius); padding:9px 12px; color:var(--text);
+                         font-family:var(--mono); font-size:12px; resize:vertical; outline:none;
+                         transition:border-color 0.15s;"
+                  onfocus="this.style.borderColor='var(--blue)'"
+                  onblur="this.style.borderColor='var(--border2)'"
+                  oninput="this.value=this.value.toUpperCase()"></textarea>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button type="submit" class="btn btn-primary">Add All Items</button>
+        <span id="line-count" style="font-size:12px; color:var(--muted);"></span>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+
+<!-- Excel Sync -->
+<div class="card" style="margin-top:20px; border-left: 4px solid var(--blue);">
+  <div class="card-header">
+    <div class="card-title">📊 Excel Master List</div>
+    <span class="badge badge-green" style="display:flex;align-items:center;gap:5px;">
+      <span style="width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;"></span>
+      Auto-sync ON
+    </span>
+  </div>
+
+  <!-- Auto-sync instructions -->
+  <div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 16px; margin-bottom:16px; font-size:13px;">
+    <div style="font-weight:600; margin-bottom:6px;">🔄 How auto-sync works</div>
+    <div style="color:var(--muted); line-height:1.7;">
+      1. Rename your Excel file to <code style="background:var(--surface3); padding:1px 6px; border-radius:4px; font-size:12px;">inventory_master.xlsx</code><br>
+      2. Place it in the <strong>same folder as app.py</strong><br>
+      3. Every time you save changes in Excel, the website updates automatically within ~10 seconds — no uploading needed!
+    </div>
+  </div>
+
+  <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+    <!-- Manual sync from file on disk -->
+    <form method="POST" action="/admin/sync_now">
+      <button type="submit" class="btn btn-primary">⚡ Sync Now from Disk</button>
+    </form>
+
+    <!-- Upload a different file -->
+    <form method="POST" action="/admin/sync_excel" enctype="multipart/form-data" style="display:flex; gap:8px; align-items:center;">
+      <label for="excel_file" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border:1px solid var(--border); border-radius:6px; font-size:13px; color:var(--text); background:var(--surface2);">
+        📂 Upload Different File
+        <input type="file" name="excel_file" id="excel_file" accept=".xlsx,.xlsm" style="display:none;"
+               onchange="document.getElementById('excel-fname').textContent=this.files[0]?.name||'No file chosen'">
+      </label>
+      <span id="excel-fname" style="font-size:12px; color:var(--muted);">No file chosen</span>
+      <button type="submit" class="btn btn-ghost">Upload &amp; Sync</button>
+    </form>
+  </div>
+
+  <div style="font-size:11px; color:var(--muted); margin-top:10px;">
+    Columns used: <strong>A</strong> = Unit &nbsp;|&nbsp; <strong>C</strong> = Name &nbsp;|&nbsp; <strong>D</strong> = Balance/Quantity &nbsp;|&nbsp; <strong>H</strong> = Trigger/Threshold &nbsp;|&nbsp; Data starts at row 5
+  </div>
+</div>
+
+<!-- Users table -->
+<div class="card" style="margin-top:20px;">
+  <div class="card-header">
+    <div class="card-title">Registered Users</div>
+    <span class="badge badge-muted">{{ users | length }}</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Username</th><th>Full Name</th><th>Email</th><th>Role</th><th>Reset PW</th><th>Delete</th></tr></thead>
+      <tbody>
+        {% for user in users %}
+        <tr>
+          <td class="text-muted text-mono" style="font-size:11px;">{{ user['id'] }}</td>
+          <td style="font-weight:500;">{{ user['username'] }}</td>
+          <td class="text-muted">{{ user['full_name'] if user['full_name'] else '—' }}</td>
+          <td class="text-muted" style="font-size:12px;">{{ user['email'] if user['email'] else '—' }}</td>
+          <td>
+            <span class="badge {% if user['role'] == 'manager' %}badge-blue{% else %}badge-muted{% endif %}">
+              {{ user['role'] | capitalize }}
+            </span>
+          </td>
+          <td>
+            {% if user['id'] != current_user.id %}
+            <form method="POST" action="/admin/reset_user_password/{{ user['id'] }}"
+                  onsubmit="return confirm('Generate a new temporary password for this user?')">
+              <button type="submit" class="btn btn-ghost btn-sm">Reset</button>
+            </form>
+            {% else %}
+            <span class="text-muted" style="font-size:11px;">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if user['id'] != current_user.id %}
+            <form method="POST" action="/admin/delete_user/{{ user['id'] }}"
+                  onsubmit="return confirm('Delete user {{ user.username }}? This cannot be undone.')"  >
+              <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+            </form>
+            {% else %}
+            <span class="text-muted" style="font-size:11px;">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Inventory table -->
+<div class="card" style="margin-top:20px;">
+  <div class="card-header">
+    <div class="card-title">Inventory Items</div>
+    <div class="flex items-center gap-2">
+      <input type="text" id="item-search" placeholder="Search items…"
+             style="width:200px; padding:6px 10px; font-size:12px;" oninput="filterItems(this.value)">
+      <span class="badge badge-muted">{{ items | length }} items</span>
+    </div>
+  </div>
+  <div class="table-wrap">
+    {% if items %}
+    <table id="items-table">
+      <thead>
+        <tr>
+          <th>Item Name</th>
+          <th>Quantity</th>
+          <th>Threshold</th>
+          <th>Status</th>
+          <th>Update</th>
+          <th>Edit Name</th>
+          <th>Delete</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td style="font-weight:500;">{{ item['name'] }}</td>
+          <td class="text-mono">{{ item['quantity'] }}</td>
+          <td class="text-mono text-muted">{{ item['threshold'] if item['threshold'] else '—' }}</td>
+          <td>
+            {% set threshold = item['threshold'] if item['threshold'] else 5 %}
+            {% if item['quantity'] == 0 %}
+              <span class="badge badge-red">Out of Stock</span>
+            {% elif item['quantity'] <= threshold %}
+              <span class="badge badge-yellow">Low Stock</span>
+            {% else %}
+              <span class="badge badge-green">In Stock</span>
+            {% endif %}
+          </td>
+          <td>
+            <form method="POST" action="/admin/update_item/{{ item['id'] }}"
+                  class="flex items-center gap-2" style="min-width:230px;">
+              <input type="number" name="quantity" value="{{ item['quantity'] }}" min="0" required style="width:70px;">
+              <input type="number" name="threshold" value="{{ item['threshold'] if item['threshold'] else '' }}"
+                     min="0" placeholder="threshold" style="width:85px;">
+              <button type="submit" class="btn btn-ghost btn-sm">Save</button>
+            </form>
+          </td>
+          <td>
+            <button type="button" class="btn btn-ghost btn-sm"
+                    onclick="openRenameModal({{ item['id'] }}, '{{ item['name'] | e }}')">
+              ✏ Edit
+            </button>
+          </td>
+          <td>
+            <form method="POST" action="/admin/delete_item/{{ item['id'] }}"
+                  onsubmit="return confirm('Delete this item? This cannot be undone.')">
+              <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">📦</div>
+      <div>No items yet. Add one above.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% block scripts %}
+<script>
+// Live line counter for bulk paste
+const ta = document.getElementById('bulk-items');
+const counter = document.getElementById('line-count');
+if (ta) {
+  ta.addEventListener('input', () => {
+    const lines = ta.value.split('\n').filter(l => l.trim()).length;
+    counter.textContent = lines ? `${lines} item${lines > 1 ? 's' : ''} detected` : '';
+  });
+}
+
+// Item search filter
+function filterItems(q) {
+  q = q.toLowerCase();
+  document.querySelectorAll('#items-table tbody tr').forEach(row => {
+    row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+
+// Rename modal
+function openRenameModal(id, currentName) {
+  document.getElementById('rename-form').action = '/admin/rename_item/' + id;
+  document.getElementById('rename-input').value = currentName;
+  document.getElementById('rename-modal').style.display = 'flex';
+  setTimeout(() => document.getElementById('rename-input').select(), 50);
+}
+function closeRenameModal() {
+  document.getElementById('rename-modal').style.display = 'none';
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const modal = document.getElementById('rename-modal');
+  if (modal) {
+    modal.addEventListener('click', e => { if (e.target === modal) closeRenameModal(); });
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeRenameModal(); });
+</script>
+
+<!-- Rename Modal -->
+<div id="rename-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:1000; align-items:center; justify-content:center;">
+  <div style="background:#fff; border-radius:12px; padding:28px; width:100%; max-width:400px; box-shadow:0 8px 32px rgba(0,0,0,0.18); position:relative;">
+    <div style="font-size:15px; font-weight:700; color:var(--blue); margin-bottom:16px;">Edit Item Name</div>
+    <form method="POST" id="rename-form" action="">
+      <div class="form-group">
+        <label>Item Name</label>
+        <input type="text" name="name" id="rename-input" required style="width:100%;"
+               oninput="this.value=this.value.toUpperCase()">
+      </div>
+      <div class="flex gap-2" style="margin-top:8px;">
+        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="button" class="btn btn-ghost" onclick="closeRenameModal()">Cancel</button>
+      </div>
+    </form>
+    <button onclick="closeRenameModal()" style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:20px;cursor:pointer;color:var(--muted);">×</button>
+  </div>
+</div>
+{% endblock %}
+{% endblock %}
